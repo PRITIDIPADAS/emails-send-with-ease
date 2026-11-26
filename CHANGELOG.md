@@ -7,4 +7,4 @@
 - Snippet and bespoke personalization via validated file round-trip; parallel-agent briefs
 - Parallel, resumable, idempotent sender: SMTP, Resend, SendGrid, Postmark, .eml, dry-run, Gmail connector
 - Compliance guardrails, suppression list, follow-ups, reports
-- Headroom-inspired token saving: peek/retrieve handles, live-zone digests, estimate/savings
+- Token-saving workflow: compact previews, on-demand retrieval handles, batch digests, and estimate/savings
