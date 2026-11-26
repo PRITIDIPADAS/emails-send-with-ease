@@ -1,12 +1,9 @@
-"""Context-lean views of the recipient list (Headroom-inspired).
+"""Compact, task-focused views of the recipient list.
 
-SmartCrusher idea : show the model the *shape* + the rows that matter
-                    (errors, outliers, first/last), never the whole list.
-CCR idea          : everything omitted is cached and retrievable on demand by
-                    a handle (`mb retrieve <handle>`), so compression is lossless
-                    from the model's point of view.
-Live-zone idea    : status views show only what changed; finished batches are
-                    collapsed to a one-line digest.
+Summaries expose counts, field coverage, domains, anomalies, and a small
+sample instead of printing the full list. Omitted records remain available
+through targeted retrieval handles. Batch digests keep completed work compact
+while retaining detail for batches that need attention.
 """
 import json
 from collections import Counter
@@ -79,7 +76,7 @@ def summary(store, head=2, tail=2, max_chars=1400):
 
 
 def retrieve(store, handle, limit=50, offset=0):
-    """CCR retrieval. handle = named bucket | domain:x | id:abcd1234 | email | batch:N"""
+    """Retrieve a targeted group or record by handle."""
     if handle in ("duplicates", "invalid_raw", "typos_raw", "import_rejects"):
         data = store.cache_get(handle) or []
         page = data[offset : offset + limit]
@@ -109,7 +106,7 @@ def retrieve(store, handle, limit=50, offset=0):
 
 
 def batch_digest(store):
-    """One line per finished batch, full detail only for batches with problems (live-zone)."""
+    """Summarize completed batches and retain counts for batches needing attention."""
     rows = store.q(
         "SELECT batch, status, COUNT(*) c FROM recipients WHERE batch IS NOT NULL GROUP BY batch, status ORDER BY batch"
     )
