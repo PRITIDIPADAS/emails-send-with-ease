@@ -1,8 +1,9 @@
-"""Content-routed recipient ingestion (the 'ContentRouter' idea):
+"""Recipient ingestion with format detection, parsing, and validation.
 
-detect the shape of the input, pick the matching parser, normalise, validate,
-dedupe. Accepts JSON, JSONL, CSV/TSV, Markdown tables, `key: value` blocks,
-bullet lists, 'Name <email>' lines, mailto links, or just prose with emails.
+Detect the input shape, select the matching parser, normalize fields, validate
+addresses, and identify duplicates. Accepts JSON, JSONL, CSV/TSV, Markdown
+tables, `key: value` blocks, bullet lists, `Name <email>` lines, mailto links,
+or prose containing email addresses.
 """
 import csv
 import io
@@ -219,7 +220,7 @@ def _parse_xlsx(path):
 
 
 def detect_and_parse(text, filename=""):
-    """ContentRouter: returns (format_name, rows)."""
+    """Detect the input format and return (format_name, normalized_rows)."""
     s = text.lstrip("\ufeff").strip()
     lines = s.splitlines()
     if s[:1] in "[{":
