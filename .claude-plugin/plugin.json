@@ -1,0 +1,10 @@
+{
+  "name": "mailbatch",
+  "version": "1.0.0",
+  "description": "Send emails to lists in batches with a token budget you choose: least, mid or unlimited; template-fill or personalized; sequential, parallel batches or parallel agents.",
+  "author": { "name": "Pritidipa Das" },
+  "homepage": "https://github.com/PRITIDIPADAS/emails-send-with-ease",
+  "repository": "https://github.com/PRITIDIPADAS/emails-send-with-ease",
+  "license": "MIT",
+  "keywords": ["email", "mail-merge", "batch", "outreach", "token-saving"]
+}

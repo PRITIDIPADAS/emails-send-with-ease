@@ -1,0 +1,11 @@
+{
+  "name": "mailbatch",
+  "owner": { "name": "Pritidipa Das" },
+  "plugins": [
+    {
+      "name": "mailbatch",
+      "source": "./",
+      "description": "Batch email sending skill with token-budget modes, parallel batches/agents, templates and personalization."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "demo",
+  "from": "Jane Doe <jane@example.com>",
+  "reply_to": "",
+  "template": "template.md",
+  "vars": { "sender_name": "Jane", "org": "Example Inc" },
+  "brief": {
+    "goal": "Book 15-minute intro calls",
+    "tone": "warm, concise, no hype",
+    "constraints": ["use only facts in the row", "no placeholders", "max 40 words for the personalised line"],
+    "example": "Loved your PyCon talk on notation, it changed how I think about APIs."
+  },
+  "attachments": [],
+  "compliance": {
+    "type": "outreach",
+    "require_unsubscribe": true,
+    "unsubscribe_mailto": "stop@example.com",
+    "unsubscribe_url": "",
+    "postal_address": "1 Example Way, Springfield, USA"
+  },
+  "send": { "transport": "smtp", "workers": 4, "rate_per_min": 60, "daily_cap": 400, "jitter": 0.5, "max_attempts": 3 },
+  "batch_size": 50
+}

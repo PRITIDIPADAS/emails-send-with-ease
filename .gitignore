@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.mailbatch/
+*.eml
+mailbatch-results.csv
+.env
