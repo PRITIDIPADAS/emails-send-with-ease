@@ -115,11 +115,11 @@ End with: counts, the failures handle, `MB savings`, and one next step (e.g. `mb
 
 ## Token discipline (applies to every mode)
 
-Condensed from `references/token-saving.md` (Headroom-style context compression applied to mail jobs):
-route by content type; crush don't dump (shape + anomalies + head/tail); cache originals behind retrieval handles;
-only the live zone is shown (finished batches collapse to one line); share briefs by file path, not inline;
-keep a stable prompt prefix for caching and put per-recipient data last; terse agent outputs (one JSON line);
-never compress the user's own words or the template text. `MB savings` reports the measured effect.
+See `references/token-saving.md` for the mailbatch context-management design:
+route by input format; show a compact overview instead of dumping the list; retrieve records by handle;
+collapse completed batches into a short digest; share campaign and agent instructions by file path;
+keep batch-specific data limited to the assigned work; use concise agent outputs;
+leave the user's own words and template text unchanged. `MB savings` reports an estimate of the context surfaced by the CLI.
 
 ## Safety and compliance
 
