@@ -99,20 +99,21 @@ python3 $mb status                     # one-line digest
 **Lifecycle**
 - `followup` queues non-repliers for the next step; `suppress` imports opt-outs; `export` writes CSV results; `report` shows A/B variants and token savings
 
-## Token-saving design (from [Headroom](https://github.com/headroomlabs-ai/headroom))
+## Token-saving design
 
-| Headroom idea | mailbatch |
+mailbatch keeps recipient records in its local SQLite workspace and shows the model only the information needed for the current step. Its token-saving workflow is built from these mailbatch mechanisms:
+
+| mailbatch mechanism | How it works |
 |---|---|
-| ContentRouter | input shape sniffing → right parser |
-| SmartCrusher | `peek`: shape + anomalies + head/tail instead of the list |
-| CCR (compress-cache-retrieve) | omitted detail cached, fetched by handle |
-| Live-zone compression | finished batches collapse to one line |
-| Stable prefix / SharedContext | agent briefs: static first, shared via file |
-| Verbosity steering | agents return one line; CLI prints counts |
-| Savings estimation | `mb estimate` before, `mb savings` after |
+| Input-aware ingestion | Detects the input format and selects the matching parser |
+| Compact recipient overview | `mb peek` reports counts, available fields, domain distribution, anomalies, and a small head/tail sample |
+| On-demand record retrieval | Omitted records remain in the local workspace and can be fetched by handle with `mb retrieve` |
+| Focused batch status | Completed batches collapse into a one-line digest; unresolved and problematic batches retain detail |
+| File-based agent work | Agents receive a shared brief by file path and work only on their assigned batch files |
+| Concise status output | Agents return compact summaries; the CLI reports counts instead of dumping recipient rows |
+| Token accounting | `mb estimate` estimates the cost before a run; `mb savings` compares surfaced context with a naive baseline |
 
-Details in [`skills/mailbatch/references/token-saving.md`](skills/mailbatch/references/token-saving.md). mailbatch does not depend on Headroom; it applies the same ideas locally.
-
+The implementation and practical rules are documented in [`skills/mailbatch/references/token-saving.md`](skills/mailbatch/references/token-saving.md).
 ## Layout
 
 ```
