@@ -1,5 +1,8 @@
 # emails-send-with-ease (the `mailbatch` skill)
 
+[![CI](https://github.com/PRITIDIPADAS/emails-send-with-ease/actions/workflows/ci.yml/badge.svg)](https://github.com/PRITIDIPADAS/emails-send-with-ease/actions)
+![python](https://img.shields.io/badge/python-3.9%2B-blue) ![deps](https://img.shields.io/badge/dependencies-none-brightgreen) ![license](https://img.shields.io/badge/license-MIT-green)
+
 **A Claude skill for sending email to lists in batches, with a token budget you choose.**
 
 Give Claude a list of recipients (Markdown, text, CSV, JSON, Excel, or just pasted into chat) and it asks four questions, then runs the job:
@@ -131,6 +134,39 @@ mailbatch is for mail you are entitled to send. You are responsible for consent,
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+## Demo
+
+```
+You:    Send this list in batches: leads.md  (1,240 rows)
+Claude: Ingested 1,240 → 1,187 ok, 31 duplicates, 14 invalid, 8 typo domains (gmial.com…).
+        [popup] Token budget · Content · Execution · Send behavior
+You:    Least · Auto-fill · Parallel batches · Test then confirm
+Claude: Rendered 1,187 (0 tokens). Test sent to you. Preview: "Quick question, Ada" …
+You:    send
+Claude: sent=1,181 failed=4 bounced=2 in 19m. Model tokens used ≈ 3.6k (naive ≈ 590k).
+```
+
+## FAQ
+
+**Does Claude read my whole list?** No. It sees a compressed overview and fetches detail by handle (`mb retrieve invalid`).
+
+**Can it send twice to the same person?** No. Rows are claimed atomically before sending, and ambiguous rows after a crash are held, not resent.
+
+**Which provider should I use?** Anything SMTP/API (Gmail app password, SES, Resend, SendGrid, Postmark) costs 0 tokens per email. The Gmail connector works with no setup but costs tokens per email.
+
+**Gmail limits?** About 500/day on personal accounts and 2,000/day on Workspace. Set `send.daily_cap`; remaining rows resume the next day.
+
+**Is this for cold spam?** No. It enforces an unsubscribe route and postal address for outreach, honors a suppression list, and stops on repeated failures. You remain responsible for consent and local law.
+
+## Roadmap
+
+- Reply detection from Gmail to auto-mark `replied`
+- Scheduled sends and multi-step sequences
+- Bounce-webhook import for Resend/SendGrid/Postmark
+- MX checks (optional `dnspython`)
+
+Issues and PRs welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
