@@ -1,20 +1,266 @@
-name: PritidipaDas PR review
+name: PritidipaDas Daily Check and PR Review
 
 on:
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
-permissions:
-  contents: read
-  pull-requests: write
+env:
+  START_DATE: '2026-11-28'
+
+permissions: {}
 
 concurrency:
-  group: pritidipa-daily-pr-${{ github.event.pull_request.number }}
+  group: pritidipa-daily-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
+  daily-audit:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: read
+      security-events: read
+    steps:
+      - name: Audit repository and write daily report
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const START_DATE = process.env.START_DATE;
+            const now = new Date();
+            const parts = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(now).reduce((o, p) => {
+              if (p.type !== 'literal') o[p.type] = p.value;
+              return o;
+            }, {});
+            const date = parts.year + '-' + parts.month + '-' + parts.day;
+            const start = START_DATE.split('-').map(Number);
+            const days = Math.floor((Date.UTC(+parts.year, +parts.month - 1, +parts.day) -
+              Date.UTC(start[0], start[1] - 1, start[2])) / 86400000) + 1;
+            if (days < 1) return core.info('START_DATE is in the future.');
+            const prefix = 'PritidipaDas checked it — Day ' + days;
+            const reportPath = '.github/daily-checks/' + parts.year + '/' + parts.month +
+              '/' + parts.day + '/' + prefix + '.md';
+            const { owner, repo } = context.repo;
+            const checks = [];
+            const unavailable = [];
+            const actionsLines = [];
+            const issueLines = [];
+            const prLines = [];
+            const securityLines = [];
+            let exists = false;
+            try {
+              await github.rest.repos.getContent({ owner, repo, path: reportPath });
+              exists = true;
+            } catch (e) {
+              if (e.status !== 404) throw e;
+            }
+
+            const metadata = (await github.rest.repos.get({ owner, repo })).data;
+            const branchName = metadata.default_branch;
+            checks.push('- Repository metadata/permissions: **PASS**; default branch `' +
+              branchName + '`; visibility ' + metadata.visibility + '; API permissions ' +
+              JSON.stringify(metadata.permissions || {}) + '.');
+
+            try {
+              const branch = (await github.rest.repos.getBranch({
+                owner, repo, branch: branchName
+              })).data;
+              checks.push('- Default branch health: **PASS**; latest commit ' + branch.commit.sha +
+                '; message: ' + (branch.commit.commit.message || '').split('\n')[0] + '.');
+            } catch (e) {
+              unavailable.push('Default branch: ' + String(e.message || e).slice(0, 160));
+            }
+
+            try {
+              const entries = (await github.rest.repos.getContent({
+                owner, repo, path: '', ref: branchName
+              })).data;
+              const files = Array.isArray(entries) ? entries : [];
+              const names = files.map(x => x.name);
+              const docs = names.filter(x => /^readme(?:\.|$)/i.test(x) ||
+                ['docs', 'CONTRIBUTING.md', 'LICENSE', 'CHANGELOG.md'].includes(x));
+              const manifests = names.filter(x =>
+                /^(package\.json|pyproject\.toml|requirements\.txt|Cargo\.toml|go\.mod|pom\.xml|composer\.json)$/i.test(x));
+              checks.push('- Repository contents/docs: **PASS**; ' + files.length +
+                ' root entries; documentation: ' + (docs.join(', ') || 'none') +
+                '; root manifests: ' + (manifests.join(', ') || 'none') + '.');
+              for (const file of manifests.filter(x => x.toLowerCase().endsWith('.json'))) {
+                try {
+                  const data = (await github.rest.repos.getContent({
+                    owner, repo, path: file, ref: branchName
+                  })).data;
+                  JSON.parse(Buffer.from(data.content, 'base64').toString('utf8'));
+                  checks.push('- JSON manifest `' + file + '`: **PASS**.');
+                } catch (e) {
+                  checks.push('- JSON manifest `' + file + '`: **FAIL/UNAVAILABLE** (' +
+                    String(e.message || e).slice(0, 140) + ').');
+                }
+              }
+            } catch (e) {
+              unavailable.push('Repository contents/docs: ' + String(e.message || e).slice(0, 160));
+            }
+
+            try {
+              const data = (await github.rest.repos.getContent({
+                owner, repo, path: '.github/workflows/daily-maintenance.yml', ref: branchName
+              })).data;
+              const source = Buffer.from(data.content, 'base64').toString('utf8');
+              const scheduled = source.includes('schedule:') && source.includes("17 18 * * *");
+              checks.push('- Daily workflow configuration: **' + (scheduled ? 'PASS' : 'FAIL') +
+                '**; cron 17 18 UTC (00:17 Asia/Dhaka) ' + (scheduled ? 'present' : 'missing') + '.');
+            } catch (e) {
+              unavailable.push('Daily workflow configuration: ' + String(e.message || e).slice(0, 160));
+            }
+
+            try {
+              const runs = (await github.rest.actions.listWorkflowRunsForRepo({
+                owner, repo, branch: branchName, per_page: 10
+              })).data.workflow_runs || [];
+              checks.push('- Recent Actions runs: **PASS**; ' + runs.length + ' retrieved.');
+              for (const run of runs.slice(0, 5)) {
+                actionsLines.push('- ' + run.name + ' / ' + run.event + ': **' +
+                  (run.conclusion || run.status) + '**; ' + run.created_at + '; ' + run.html_url);
+              }
+              for (const run of runs.filter(x => x.conclusion === 'failure').slice(0, 2)) {
+                try {
+                  const jobs = (await github.rest.actions.listJobsForWorkflowRun({
+                    owner, repo, run_id: run.id, per_page: 100
+                  })).data.jobs || [];
+                  const failed = jobs.filter(x => x.conclusion === 'failure').map(x => x.name);
+                  actionsLines.push('  - Failed jobs in run ' + run.id + ': ' +
+                    (failed.join(', ') || 'no failed jobs returned') + '.');
+                } catch (e) {
+                  unavailable.push('Failed run job detail: ' + String(e.message || e).slice(0, 140));
+                }
+              }
+            } catch (e) {
+              unavailable.push('Actions runs: ' + String(e.message || e).slice(0, 160));
+            }
+
+            try {
+              const all = await github.paginate(github.rest.issues.listForRepo, {
+                owner, repo, state: 'open', per_page: 100
+              });
+              const issues = all.filter(x => !x.pull_request);
+              checks.push('- Open issues: **PASS**; ' + issues.length + ' open issue(s).');
+              for (const x of issues.slice(0, 20)) {
+                issueLines.push('- [#' + x.number + ' ' + x.title + '](' + x.html_url + ')');
+              }
+            } catch (e) {
+              unavailable.push('Open issues: ' + String(e.message || e).slice(0, 160));
+            }
+
+            try {
+              const prs = await github.paginate(github.rest.pulls.list, {
+                owner, repo, state: 'open', sort: 'updated', direction: 'desc', per_page: 100
+              });
+              const cutoff = now.getTime() - 86400000;
+              const changed = prs.filter(x => Date.parse(x.updated_at) >= cutoff);
+              checks.push('- Open PRs: **PASS**; ' + prs.length + ' open, ' +
+                changed.length + ' updated in the last 24 hours.');
+              for (const pr of prs.slice(0, 20)) {
+                prLines.push('- [#' + pr.number + ' ' + pr.title + '](' + pr.html_url +
+                  ') — ' + (pr.user && pr.user.login) + '; updated ' + pr.updated_at +
+                  '; head ' + pr.head.sha + '.');
+              }
+              for (const pr of changed.slice(0, 10)) {
+                try {
+                  const [files, reviews] = await Promise.all([
+                    github.paginate(github.rest.pulls.listFiles, {
+                      owner, repo, pull_number: pr.number, per_page: 100
+                    }),
+                    github.paginate(github.rest.pulls.listReviews, {
+                      owner, repo, pull_number: pr.number, per_page: 100
+                    })
+                  ]);
+                  const reviewed = reviews.some(x => x.commit_id === pr.head.sha &&
+                    x.user && x.user.login === 'github-actions[bot]' &&
+                    typeof x.body === 'string' && x.body.startsWith(prefix));
+                  prLines.push('  - PR #' + pr.number + ': inspected ' + files.length +
+                    ' changed-file entries; Day ' + days + ' review on current head: ' +
+                    (reviewed ? 'present' : 'not found') + '.');
+                } catch (e) {
+                  unavailable.push('PR #' + pr.number + ' file/review check: ' +
+                    String(e.message || e).slice(0, 140));
+                }
+              }
+            } catch (e) {
+              unavailable.push('Open PRs: ' + String(e.message || e).slice(0, 160));
+            }
+
+            try {
+              const alerts = (await github.rest.dependabot.listAlertsForRepo({
+                owner, repo, state: 'open', per_page: 100
+              })).data || [];
+              securityLines.push('- Dependabot alerts: **PASS**; ' + alerts.length + ' open.');
+            } catch (e) {
+              unavailable.push('Dependabot alerts API/permission unavailable: ' +
+                String(e.message || e).slice(0, 140));
+            }
+            try {
+              const alerts = (await github.rest.codeScanning.listAlertsForRepo({
+                owner, repo, state: 'open', per_page: 100
+              })).data || [];
+              securityLines.push('- Code-scanning alerts: **PASS**; ' + alerts.length + ' open.');
+            } catch (e) {
+              unavailable.push('Code-scanning API/feature/permission unavailable: ' +
+                String(e.message || e).slice(0, 140));
+            }
+
+            const status = unavailable.length ? 'PARTIAL' : 'COMPLETE';
+            const report = [
+              '# ' + prefix, '',
+              '- **Day:** ' + days,
+              '- **Date/timezone:** ' + date + ' (Asia/Dhaka)',
+              '- **Repository:** ' + owner + '/' + repo,
+              '- **Default branch:** ' + branchName,
+              '- **Automated actor:** github-actions[bot]', '',
+              '## Checks performed/results', ...checks, '',
+              '## Recent Actions runs', ...(actionsLines.length ? actionsLines : ['- No recent runs returned.']), '',
+              '## Open issues', ...(issueLines.length ? issueLines : ['- No open issues returned.']), '',
+              '## Open pull requests/reconciliation', ...(prLines.length ? prLines : ['- No open PRs returned.']), '',
+              '## Security/dependency alerts', ...(securityLines.length ? securityLines : ['- No security results available.']), '',
+              '## Fixes/commits', '- No application-code changes, issues, comments, or approvals were made.',
+              '- This daily report is the only intended write.', '',
+              '## Checks unavailable/why',
+              ...(unavailable.length ? unavailable.map(x => '- ' + x) : ['- None reported by the APIs used.']),
+              '- No full vulnerability scan or project runtime test suite is claimed.', '',
+              '## Status: ' + status, ''
+            ].join('\n');
+
+            if (exists) return core.info('Audit completed; exact report already exists, so no duplicate commit.');
+            try {
+              const result = await github.rest.repos.createOrUpdateFileContents({
+                owner, repo, path: reportPath,
+                message: prefix + ' — daily report — ' + date,
+                content: Buffer.from(report, 'utf8').toString('base64'),
+                branch: branchName
+              });
+              core.info('Daily report committed: ' + result.data.commit.html_url);
+            } catch (e) {
+              if (e.status === 409 || e.status === 422) {
+                try {
+                  await github.rest.repos.getContent({ owner, repo, path: reportPath, ref: branchName });
+                  return core.info('Daily report appeared during conflict; duplicate commit skipped.');
+                } catch (refetch) {
+                  if (refetch.status === 404) throw e;
+                  throw refetch;
+                }
+              }
+              throw e;
+            }
   review:
-    if: github.event.pull_request.user.login != 'PRITIDIPADAS'
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.user.login != 'PRITIDIPADAS'
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
       - name: Inspect the PR diff without executing contributor code
@@ -24,7 +270,7 @@ jobs:
           script: |
             const { execFileSync } = require('node:child_process');
 
-            const START_DATE = '2026-11-28';
+            const START_DATE = process.env.START_DATE;
             const date = new Intl.DateTimeFormat('en-CA', {
               timeZone: 'Asia/Dhaka',
               year: 'numeric',
